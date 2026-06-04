@@ -3862,7 +3862,7 @@ wheels = [
 
 [[package]]
 name = "nvidia-curobo"
-version = "0.7.7.post1.dev9"
+version = "0.0.post1.dev1"
 source = { editable = "capx/third_party/curobo" }
 dependencies = [
     { name = "importlib-resources", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine != 'x86_64' and extra == 'extra-4-capx-libero' and extra == 'extra-4-capx-robosuite') or (platform_machine != 'x86_64' and extra == 'extra-4-capx-molmo' and extra == 'extra-4-capx-robosuite') or (platform_machine != 'x86_64' and extra == 'extra-4-capx-molmo' and extra == 'extra-4-capx-verl') or (sys_platform != 'linux' and extra == 'extra-4-capx-libero' and extra == 'extra-4-capx-robosuite') or (sys_platform != 'linux' and extra == 'extra-4-capx-molmo' and extra == 'extra-4-capx-robosuite') or (sys_platform != 'linux' and extra == 'extra-4-capx-molmo' and extra == 'extra-4-capx-verl')" },

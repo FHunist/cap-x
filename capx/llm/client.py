@@ -236,6 +236,13 @@ def query_model(args: "LaunchArgs | ModelQueryArgs", prompt: list[dict]) -> str:
             "max_tokens": args.max_tokens,
             "messages": prompt,
         }
+        # Qwen3-* / similar local-served models default to thinking mode at the
+        # chat template layer; the OpenAI-compatible payload has no
+        # reasoning_effort equivalent for them. vLLM forwards
+        # chat_template_kwargs straight to apply_chat_template(), so this
+        # disables thinking server-side. Opt-in via --reasoning-effort minimal.
+        if getattr(args, "reasoning_effort", None) == "minimal":
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
     headers = {"Content-Type": "application/json"}
     if args.api_key:
         headers["Authorization"] = f"Bearer {args.api_key}"

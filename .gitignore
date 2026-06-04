@@ -47,3 +47,10 @@ wandb/
 *.ico
 *.webp
 check.md
+
+# fhuebel/lam-bt-integration: local artifacts
+install.log
+smoke_test.log
+oracle_*.log
+MUJOCO_LOG.TXT
+outputs/
