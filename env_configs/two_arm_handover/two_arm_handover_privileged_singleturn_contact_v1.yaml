@@ -1,0 +1,27 @@
+# Single-turn privileged handover baseline.
+# Dated artifact (2026-06-06). Output dir is unique to avoid collisions
+# with prior batches; per-trial `safety_trace.jsonl` is written by the
+# `_safety_trace` plumbing in `robosuite_handover.py`.
+
+env:
+  _target_: capx.envs.tasks.franka.two_arm_handover.TwoArmHandoverCodeEnv
+  cfg:
+    _target_: capx.envs.tasks.base.CodeExecEnvConfig
+    low_level: two_arm_handover_robosuite
+    apis:
+      - FrankaHandoverPrivilegedApi
+    # prompt is inherited from TwoArmHandoverCodeEnv class default
+
+api_servers:
+  - _target_: capx.serving.launch_pyroki_server.main
+    port: 8116
+    host: 127.0.0.1
+    robot: panda_description
+    target_link: panda_hand
+
+record_video: true
+output_dir: ./outputs/contact_v1_20260606/handover_singleturn
+
+trials: 5
+num_workers: 1
+use_oracle_code: false
