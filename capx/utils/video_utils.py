@@ -24,7 +24,8 @@ def _encode_video_base64(frames: list[np.ndarray], fps: int = 30) -> str:
         tmp_path = tmp.name
     try:
         with imageio.get_writer(
-            tmp_path, fps=fps, format="FFMPEG", codec="libx264"
+            tmp_path, fps=fps, format="FFMPEG", codec="libx264",
+            ffmpeg_params=["-movflags", "+faststart"],
         ) as writer:
             for frame in frames:
                 writer.append_data(np.ascontiguousarray(frame))
@@ -46,7 +47,13 @@ def _write_video(frames: list[np.ndarray], output_dir: str | None, *, suffix: st
     parent = Path(output_dir)
     out_path = parent / f"video_{suffix}.mp4"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with imageio.get_writer(out_path, fps=30, format="FFMPEG", codec="libx264") as writer:
+    # `+faststart` moves the moov atom to the front so HTML5 <video> can play
+    # without downloading the whole file first. Without it browsers often
+    # show only the prefix they happened to buffer in the first range request.
+    with imageio.get_writer(
+        out_path, fps=30, format="FFMPEG", codec="libx264",
+        ffmpeg_params=["-movflags", "+faststart"],
+    ) as writer:
         for frame in frames:
             writer.append_data(np.ascontiguousarray(frame))
     print(f"Saved interaction video to {out_path} ({len(frames)} frames)")
