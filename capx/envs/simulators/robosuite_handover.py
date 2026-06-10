@@ -7,6 +7,7 @@ hot-swappable for code execution environments.
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -25,6 +26,7 @@ from robot_descriptions.loaders.yourdfpy import load_robot_description
 from viser.extras import ViserUrdf
 
 from capx.envs.base import BaseEnv
+from capx.envs.simulators._safety_trace import DEFAULT_SUBSAMPLE, make_tick_row, summarize
 from capx.utils.camera_utils import obs_get_rgb
 from capx.utils.depth_utils import depth_color_to_pointcloud
 
@@ -121,6 +123,8 @@ class RobosuiteHandoverEnv(BaseEnv):
         # State tracking
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace: list[dict] = []
+        self._safety_trace_subsample: int = DEFAULT_SUBSAMPLE
         self._rng = np.random.default_rng(seed)
 
         # Video capture
@@ -198,12 +202,25 @@ class RobosuiteHandoverEnv(BaseEnv):
 
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace.clear()
 
         obs = self.get_observation()
         info = {
             "task_prompt": "Arm 0 should pick up the hammer, lift it, and hand it over to Arm 1. Arm 1 should then grasp the hammer handle. Quaternions are WXYZ."
         }
         return obs, info
+
+    def _robosuite_step(self, *args, **kwargs) -> None:
+        """Step the underlying robosuite env, then snapshot a safety-trace row.
+
+        Centralised so every physics tick triggered by skill methods is
+        logged. Subsampled to ~50 Hz to keep the JSONL manageable.
+        """
+        self.robosuite_env.step(*args, **kwargs)
+        if self._sim_step_count % self._safety_trace_subsample == 0:
+            self._safety_trace.append(
+                make_tick_row(self._sim_step_count, self.robosuite_env.sim)
+            )
 
     def step(self, action: Any) -> tuple[dict[str, Any], float, bool, bool, dict[str, Any]]:
         """Low-level step - not typically called directly in code execution mode."""
@@ -250,9 +267,9 @@ class RobosuiteHandoverEnv(BaseEnv):
 
             # Step the environment
             if self._record_frames and self._sim_step_count % self._subsample_rate == 0:
-                self.robosuite_env.step(action)
+                self._robosuite_step(action)
             else:
-                self.robosuite_env.step(action, skip_render_images=True)
+                self._robosuite_step(action, skip_render_images=True)
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
                 self._update_viser_server()
@@ -296,9 +313,9 @@ class RobosuiteHandoverEnv(BaseEnv):
 
             # Step the environment
             if self._record_frames and self._sim_step_count % self._subsample_rate == 0:
-                self.robosuite_env.step(action)
+                self._robosuite_step(action)
             else:
-                self.robosuite_env.step(action, skip_render_images=True)
+                self._robosuite_step(action, skip_render_images=True)
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
                 self._update_viser_server()
@@ -346,9 +363,9 @@ class RobosuiteHandoverEnv(BaseEnv):
 
             # Step the environment
             if self._record_frames and self._sim_step_count % self._subsample_rate == 0:
-                self.robosuite_env.step(action)
+                self._robosuite_step(action)
             else:
-                self.robosuite_env.step(action, skip_render_images=True)
+                self._robosuite_step(action, skip_render_images=True)
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
                 self._update_viser_server()
@@ -460,6 +477,10 @@ class RobosuiteHandoverEnv(BaseEnv):
         # So max reward is 1.0 (when reward_scale=1.0)
         reward = float(self.robosuite_env.reward())
 
+        # Tagged stdout line; the sweep scripts grep for `[SAFETY_TRACE_SUMMARY]`.
+        # Full per-tick JSONL is dumped by the trial harness.
+        print(f"[SAFETY_TRACE_SUMMARY] {json.dumps(summarize(self._safety_trace))}")
+
         # The robosuite reward is already normalized to [0, 1.0] for success
         return reward
 
@@ -493,6 +514,9 @@ class RobosuiteHandoverEnv(BaseEnv):
             "hammer": hammer_pose_array[0],
             "handle": hammer_pose_array[1],
         }
+
+        # Safety trace length (full per-tick JSONL is dumped by trial harness)
+        robosuite_obs["safety_trace_len"] = len(self._safety_trace)
 
         for camera_name in self.render_camera_names:
             if camera_name not in robosuite_obs:

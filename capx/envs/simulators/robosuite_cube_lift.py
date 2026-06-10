@@ -112,6 +112,7 @@ class FrankaRobosuiteCubeLiftLowLevel(RobosuiteBaseEnv):
 
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace.clear()
 
         # Settle the environment
         for _ in range(50):

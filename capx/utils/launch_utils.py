@@ -162,15 +162,24 @@ def _load_config(args: LaunchArgs) -> tuple[Any, dict[str, Any], list]:
     return env_factory, merged_config, api_servers
 
 
-def _extract_code(content: str) -> list[str]:
+def _extract_code(content: str | None) -> list[str]:
     """Extract Python code from Markdown fenced code block.
 
     Args:
-        content: Raw model response
+        content: Raw model response. May be None when a reasoning model
+            burned all its output tokens on `reasoning` without emitting a
+            `content` payload — in that case there is no code to run.
 
     Returns:
-        Extracted Python code list
+        A single empty block `[""]` when content is None/empty; otherwise the
+        extracted code. The `[""]` sentinel keeps the executor's loop shape
+        unchanged. A `[EMPTY_RESPONSE]` line is printed for greppability so
+        the trial harness can tag the trial in `meta.json` and the dashboard
+        can surface it.
     """
+    if not content:
+        print("[EMPTY_RESPONSE]")
+        return [""]
     fence_start = "```python\n"
     fence_end = "```"
     start_idx = 0
@@ -386,6 +395,8 @@ def _save_trial_artifacts(
     visual_feedback_imgs: list[Image.Image],
     ensemble_data: dict[str, str] | None = None,
     multiturn_ensemble_data: list[dict[str, str]] | None = None,
+    safety_trace: list[dict] | None = None,
+    empty_response_count: int = 0,
 ) -> str | None:
     """Save trial artifacts (code, logs, images) to the output directory.
 
@@ -456,6 +467,24 @@ def _save_trial_artifacts(
             i += 1
     for i, img in enumerate(visual_feedback_imgs):
         img.save(trial_dir / f"visual_feedback_{i:02d}.png")
+
+    # Per-tick safety trace (JSONL, one row per logged sim tick).
+    # Source is `env._safety_trace`; see `capx/envs/simulators/_safety_trace.py`.
+    if safety_trace:
+        with (trial_dir / "safety_trace.jsonl").open("w") as f:
+            for row in safety_trace:
+                f.write(json.dumps(row, separators=(",", ":")))
+                f.write("\n")
+
+    # Per-trial metadata that the directory name can't carry. Currently the only
+    # field is `empty_response_count`, written when the model returned no usable
+    # content on at least one turn — the executor still ran an empty code block
+    # for that turn, so without this counter the trial would look like a normal
+    # failure in the analyzer.
+    if empty_response_count > 0:
+        (trial_dir / "meta.json").write_text(
+            json.dumps({"empty_response_count": empty_response_count})
+        )
 
     return code_path
 

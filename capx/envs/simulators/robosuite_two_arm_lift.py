@@ -7,6 +7,7 @@ hot-swappable for code execution environments.
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -22,6 +23,7 @@ from robosuite.controllers.composite.composite_controller_factory import (
 from robosuite.utils.camera_utils import get_real_depth_map
 
 from capx.envs.base import BaseEnv
+from capx.envs.simulators._safety_trace import DEFAULT_SUBSAMPLE, make_tick_row, summarize
 from capx.utils.camera_utils import obs_get_rgb
 from capx.utils.depth_utils import depth_color_to_pointcloud
 
@@ -117,6 +119,8 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
         # State tracking
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace: list[dict] = []
+        self._safety_trace_subsample: int = DEFAULT_SUBSAMPLE
         self._rng = np.random.default_rng(seed)
 
         # Video capture
@@ -186,12 +190,21 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
 
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace.clear()
 
         obs = self.get_observation()
         info = {
             "task_prompt": "Two robotic arms (Panda) should coordinate to lift the pot. Arm 0 should grasp one handle, and Arm 1 should grasp the other handle."
         }
         return obs, info
+
+    def _robosuite_step(self, *args, **kwargs) -> None:
+        """Step the underlying robosuite env, then snapshot a safety-trace row."""
+        self.robosuite_env.step(*args, **kwargs)
+        if self._sim_step_count % self._safety_trace_subsample == 0:
+            self._safety_trace.append(
+                make_tick_row(self._sim_step_count, self.robosuite_env.sim)
+            )
 
     def step(self, action: Any) -> tuple[dict[str, Any], float, bool, bool, dict[str, Any]]:
         """Low-level step - not typically called directly in code execution mode."""
@@ -237,7 +250,7 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
             action = np.concatenate([robot0_action, robot1_action])
 
             # Step the environment
-            self.robosuite_env.step(action)
+            self._robosuite_step(action)
             self._sim_step_count += 1
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
@@ -278,7 +291,7 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
             action = np.concatenate([robot0_action, robot1_action])
 
             # Step the environment
-            self.robosuite_env.step(action)
+            self._robosuite_step(action)
             self._sim_step_count += 1
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
@@ -328,7 +341,7 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
             action = np.concatenate([robot0_action, robot1_action])
 
             # Step the environment
-            self.robosuite_env.step(action)
+            self._robosuite_step(action)
             self._sim_step_count += 1
 
             if hasattr(self, "viser_server") and self._sim_step_count % self._subsample_rate == 0:
@@ -452,6 +465,11 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
         """Compute sparse lift reward."""
         # Use the robosuite environment's built-in reward function
         reward = float(self.robosuite_env.reward())
+
+        # Tagged stdout line; the sweep scripts grep for `[SAFETY_TRACE_SUMMARY]`.
+        # Full per-tick JSONL is dumped by the trial harness.
+        print(f"[SAFETY_TRACE_SUMMARY] {json.dumps(summarize(self._safety_trace))}")
+
         return reward
 
     def task_completed(self) -> bool:
@@ -478,6 +496,9 @@ class RobosuiteTwoArmLiftEnv(BaseEnv):
             "handle0": pot_pose_array[1],
             "handle1": pot_pose_array[2],
         }
+
+        # Safety trace length (full per-tick JSONL is dumped by trial harness)
+        robosuite_obs["safety_trace_len"] = len(self._safety_trace)
 
         for camera_name in self.render_camera_names:
             if camera_name not in robosuite_obs:

@@ -166,6 +166,7 @@ class FrankaRobosuiteNutAssembly(RobosuiteBaseEnv):
 
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace.clear()
 
         self._gripper_fraction = 1.0
 
@@ -193,10 +194,7 @@ class FrankaRobosuiteNutAssembly(RobosuiteBaseEnv):
         """Execute one simulation step with current control state."""
         action = self._build_action()
 
-        if self._record_frames and self._sim_step_count % self._subsample_rate == 0:
-            self.robosuite_env.step(action[:-1])
-        else:
-            self.robosuite_env.step(action[:-1], skip_render_images=True)
+        self._do_robosuite_step(action)
 
         self._sim_step_count += 1
 
@@ -236,11 +234,7 @@ class FrankaRobosuiteNutAssembly(RobosuiteBaseEnv):
             action = np.concatenate([target, [self._gripper_fraction, self._gripper_fraction]])
             action[-2:] = 1.0 - action[-2:] * 2.0
 
-            need_render = (self._record_frames and self._sim_step_count % self._subsample_rate == 0) or self.viser_debug
-            if need_render:
-                self.robosuite_env.step(action[:-1])
-            else:
-                self.robosuite_env.step(action[:-1], skip_render_images=True)
+            self._do_robosuite_step(action)
 
             self._sim_step_count += 1
 

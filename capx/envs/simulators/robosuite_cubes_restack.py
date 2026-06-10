@@ -363,6 +363,7 @@ class FrankaRobosuiteCubesRestackLowLevel(RobosuiteBaseEnv):
 
         self._step_count = 0
         self._sim_step_count = 0
+        self._safety_trace.clear()
 
         robosuite_obs = self.robosuite_env._get_observations()
         self._current_joints = np.array(robosuite_obs["robot0_joint_pos"], dtype=np.float64)

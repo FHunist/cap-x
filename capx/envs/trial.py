@@ -538,6 +538,7 @@ def _handle_multi_turn_step(
     use_wrist = config.get("use_wrist_camera", False)
 
     executed_code = "\n".join(code_blocks[:code_block_idx])
+
     complete_multi_turn_prompt = multi_turn_prompt.format(
         executed_code=executed_code,
         console_stdout=info_step["stdout"],
@@ -672,6 +673,7 @@ def _run_single_trial(
     stderr_history: list[str] = []
     num_regenerations = 0
     num_finishes = 0
+    empty_response_count = 0
     info_step: dict[str, Any] = {"sandbox_rc": -1, "stdout": "", "stderr": ""}
     reward = 0.0
     terminated = truncated = False
@@ -747,6 +749,8 @@ def _run_single_trial(
         })
 
     # Parse initial code into blocks
+    if not raw_code:
+        empty_response_count += 1
     initial_blocks = _extract_code(raw_code)
     code_blocks.extend(initial_blocks)
     code_block_metadata.extend([{"generation": 0, "regenerated": False}] * len(initial_blocks))
@@ -832,6 +836,8 @@ def _run_single_trial(
 
             if decision == "regenerate":
                 print("Model chose to regenerate code")
+                if not new_code:
+                    empty_response_count += 1
                 new_blocks = _extract_code(new_code)
                 all_responses.append({
                     "multi_turn_prompt": decision_prompt if config.get("save_multiturn_prompts", False) else None,
@@ -873,6 +879,8 @@ def _run_single_trial(
             info_step.get("task_completed", False), final_code, raw_code,
             all_responses, ["-" * 100, "Generated program:", final_code],
             visual_feedback_imgs,
+            safety_trace=getattr(getattr(env, "low_level_env", env), "_safety_trace", None),
+            empty_response_count=empty_response_count,
         )
 
         # Only save intermediate video if NOT doing per-turn saving
@@ -912,6 +920,8 @@ def _run_single_trial(
         all_responses, log_lines, visual_feedback_imgs,
         ensemble_data=ensemble_data,
         multiturn_ensemble_data=multiturn_ensemble_data,
+        safety_trace=getattr(getattr(env, "low_level_env", env), "_safety_trace", None),
+        empty_response_count=empty_response_count,
     )
 
     # Save per-turn and combined videos

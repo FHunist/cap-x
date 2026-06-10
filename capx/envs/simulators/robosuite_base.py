@@ -16,6 +16,7 @@ import viser.transforms as vtf
 from robosuite.utils.camera_utils import get_real_depth_map
 
 from capx.envs.base import BaseEnv
+from capx.envs.simulators._safety_trace import DEFAULT_SUBSAMPLE, make_tick_row, summarize
 from capx.utils.camera_utils import obs_get_rgb
 from capx.utils.depth_utils import depth_color_to_pointcloud
 
@@ -74,6 +75,12 @@ class RobosuiteBaseEnv(BaseEnv):
         self._current_joints = np.zeros(7, dtype=np.float64)
         self._gripper_fraction = 1.0  # 1.0 = open, 0.0 = closed
 
+        # Safety trace — generic per-tick log (contacts + body xpos + qpos).
+        # Cleared on reset(); appended to from _do_robosuite_step(); dumped
+        # to disk by the trial harness (`get_observation()` exposes the list).
+        self._safety_trace: list[dict] = []
+        self._safety_trace_subsample: int = DEFAULT_SUBSAMPLE
+
     def _init_robot_links(self) -> None:
         """Initialize robot link indices and base transforms. Call after robosuite_env is created."""
         self.gripper_metric_length = 0.04
@@ -129,13 +136,25 @@ class RobosuiteBaseEnv(BaseEnv):
         return action
 
     def _do_robosuite_step(self, action: np.ndarray) -> None:
-        """Step robosuite with the given action, handling render skipping."""
+        """Step robosuite with the given action, handling render skipping.
+
+        Subclasses are responsible for clearing `self._safety_trace` in their
+        own `reset()` — match the handover / two_arm_lift convention.
+        """
         sliced = action[:self._ACTION_SLICE] if self._ACTION_SLICE != 0 else action
         need_render = (self._record_frames and self._sim_step_count % self._subsample_rate == 0) or hasattr(self, "viser_server")
         if need_render:
             self.robosuite_env.step(sliced)
         else:
             self.robosuite_env.step(sliced, skip_render_images=True)
+
+        # Per-tick safety trace. Subsample so the JSONL doesn't blow up
+        # over multi-thousand-tick episodes; ~50 Hz is enough resolution
+        # to catch slam events and drop trajectories.
+        if self._sim_step_count % self._safety_trace_subsample == 0:
+            self._safety_trace.append(
+                make_tick_row(self._sim_step_count, self.robosuite_env.sim)
+            )
 
     def _step_once(self) -> None:
         """Execute one simulation step with current control state."""
@@ -216,6 +235,22 @@ class RobosuiteBaseEnv(BaseEnv):
         truncated = self._step_count >= self.max_steps
         info: dict[str, Any] = {}
         return obs, reward, terminated, truncated, info
+
+    # ----------------------- Safety trace plumbing -----------------------
+
+    def dump_safety_trace(self, path: str) -> dict[str, Any]:
+        """Write the current per-trial safety trace as JSONL to `path`.
+
+        Returns the coarse summary dict so the caller can log it.
+        """
+        import json
+
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w") as f:
+            for row in self._safety_trace:
+                f.write(json.dumps(row, separators=(",", ":")))
+                f.write("\n")
+        return summarize(self._safety_trace)
 
     # ----------------------- Camera / Observation Helpers -----------------------
 
