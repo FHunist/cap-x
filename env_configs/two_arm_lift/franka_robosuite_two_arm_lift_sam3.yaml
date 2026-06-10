@@ -1,0 +1,36 @@
+# SAM3-port of the two-arm-lift perceptive (S2) baseline.
+# Same env + task + prompts as franka_robosuite_two_arm_lift.yaml — only
+# the API is swapped to FrankaTwoArmLiftSam3Api which uses SAM3 instead of
+# OWL-ViT + SAM2 for grounded segmentation.
+
+env:
+  _target_: capx.envs.tasks.franka.two_arm_lift.TwoArmLiftCodeEnv
+  cfg:
+    _target_: capx.envs.tasks.base.CodeExecEnvConfig
+    low_level: two_arm_lift_robosuite
+    privileged: false
+    apis:
+      - FrankaTwoArmLiftSam3Api
+    # prompt is inherited from TwoArmLiftCodeEnv class default
+
+api_servers:
+  - _target_: capx.serving.launch_sam3_server.main
+    device: cuda
+    port: 8114
+    host: 127.0.0.1
+
+  - _target_: capx.serving.launch_contact_graspnet_server.main
+    port: 8115
+    host: 127.0.0.1
+
+  - _target_: capx.serving.launch_pyroki_server.main
+    port: 8116
+    host: 127.0.0.1
+    robot: panda_description
+    target_link: panda_hand
+
+record_video: true
+output_dir: ./outputs/contact_v2_20260608/qwen35-vlm/two_arm_lift_S2_sam3
+
+trials: 5
+num_workers: 1

@@ -14,6 +14,7 @@ from .franka.handover_reduced import FrankaHandoverApiReduced
 from .franka.handover_reduced_exampleless import FrankaHandoverApiReducedExampleless
 from .franka.two_arm_lift import FrankaTwoArmLiftApi
 from .franka.two_arm_lift_privileged import FrankaTwoArmLiftPrivilegedApi
+from .franka.two_arm_lift_sam3 import FrankaTwoArmLiftSam3Api
 try:
     from .franka.libero import FrankaLiberoApi
     from .franka.libero_privileged import FrankaLiberoPrivilegedApi
@@ -87,6 +88,7 @@ register_api("FrankaHandoverApiReduced", FrankaHandoverApiReduced)
 register_api("FrankaHandoverApiReducedExampleless", FrankaHandoverApiReducedExampleless)
 
 register_api("FrankaTwoArmLiftApi", FrankaTwoArmLiftApi)
+register_api("FrankaTwoArmLiftSam3Api", FrankaTwoArmLiftSam3Api)
 register_api("FrankaTwoArmLiftPrivilegedApi", FrankaTwoArmLiftPrivilegedApi)
 register_api(
     "FrankaTwoArmLiftApiReduced", 
